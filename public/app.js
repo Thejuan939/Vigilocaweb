@@ -265,10 +265,20 @@ function getCameraName() {
 async function onCameraReceivesOffer(msg) {
   const viewerId = msg.from;
   let pc = cameraPeers.get(viewerId);
+
+  // Si llega una oferta nueva para un visor que ya teniamos pero cuya
+  // conexion no esta sana (reconexion del visor tras un corte), cerramos
+  // la vieja y creamos una limpia. Asi la renegociacion parte de cero.
+  if (pc && pc.signalingState !== 'stable') {
+    try { pc.close(); } catch {}
+    cameraPeers.delete(viewerId);
+    pc = null;
+  }
   if (!pc) {
     pc = createCameraPeer(viewerId);
     cameraPeers.set(viewerId, pc);
   }
+
   await pc.setRemoteDescription(new RTCSessionDescription(msg.offer));
   const answer = await pc.createAnswer();
   await pc.setLocalDescription(answer);
@@ -565,7 +575,9 @@ function updateCameraGrid(cameras) {
   // Quitar camaras que se fueron
   for (const [id, entry] of viewerPeers) {
     if (!ids.has(id)) {
-      entry.pc.close();
+      clearTimeout(entry.graceTimer);
+      entry.lastAttempt = null; // invalida cualquier reintento pendiente
+      if (entry.pc) { try { entry.pc.close(); } catch {} }
       viewerPeers.delete(id);
       document.getElementById('tile-' + id)?.remove();
     }
@@ -581,10 +593,22 @@ function updateCameraGrid(cameras) {
 }
 
 async function connectToCamera(cam) {
-  const pc = new RTCPeerConnection(RTC_CONFIG);
-  viewerPeers.set(cam.id, { pc, name: cam.name });
-
   const tile = createTile(cam);
+  // La entry guarda el estado de reconexion de esta camara.
+  const entry = { pc: null, name: cam.name, cam, tile, retries: 0, graceTimer: null };
+  viewerPeers.set(cam.id, entry);
+  await negotiate(entry);
+}
+
+// Crea un RTCPeerConnection nuevo para la entry y envia una oferta.
+async function negotiate(entry) {
+  const { cam, tile } = entry;
+
+  // Cerrar un pc previo si lo hubiera
+  if (entry.pc) { try { entry.pc.close(); } catch {} }
+
+  const pc = new RTCPeerConnection(RTC_CONFIG);
+  entry.pc = pc;
 
   // Queremos recibir, no enviar
   pc.addTransceiver('video', { direction: 'recvonly' });
@@ -605,16 +629,59 @@ async function connectToCamera(cam) {
   };
 
   pc.onconnectionstatechange = () => {
-    const status = tile.querySelector('.tile-status');
-    if (pc.connectionState === 'connected' && status) status.remove();
-    if (['failed', 'disconnected'].includes(pc.connectionState)) {
+    const state = pc.connectionState;
+    if (state === 'connected') {
+      // Recuperado: limpiar estado de reintento
+      entry.retries = 0;
+      clearTimeout(entry.graceTimer);
+      entry.graceTimer = null;
+      tile.querySelector('.tile-status')?.remove();
+    } else if (state === 'disconnected') {
+      // Microcorte: dar una ventana breve por si se recupera solo.
       setTileStatus(tile, 'Reconectando…');
+      if (!entry.graceTimer) {
+        entry.graceTimer = setTimeout(() => {
+          entry.graceTimer = null;
+          if (entry.pc === pc && pc.connectionState !== 'connected') {
+            reconnectCamera(entry);
+          }
+        }, 2500);
+      }
+    } else if (state === 'failed') {
+      // Fallo claro: reconectar ya (sin esperar).
+      setTileStatus(tile, 'Reconectando…');
+      reconnectCamera(entry);
     }
   };
 
   const offer = await pc.createOffer();
   await pc.setLocalDescription(offer);
   sendSignal({ type: 'offer', to: cam.id, offer });
+}
+
+// Reintenta la conexion con una camara tras un corte, con backoff.
+function reconnectCamera(entry) {
+  // Si la camara ya no existe en la grilla, no reintentar.
+  if (!viewerPeers.has(entry.cam.id)) return;
+  clearTimeout(entry.graceTimer);
+  entry.graceTimer = null;
+
+  entry.retries = Math.min(entry.retries + 1, 6);
+  const delay = Math.min(1000 * entry.retries, 5000); // 1s,2s,...,5s tope
+  setTileStatus(entry.tile, `Reconectando… (intento ${entry.retries})`);
+
+  // Evitar solapar reintentos: marca con timestamp
+  const myAttempt = Date.now();
+  entry.lastAttempt = myAttempt;
+  setTimeout(() => {
+    // Solo sigue si no hubo un intento mas nuevo ni se conecto entre medias
+    if (entry.lastAttempt !== myAttempt) return;
+    if (!viewerPeers.has(entry.cam.id)) return;
+    if (entry.pc && entry.pc.connectionState === 'connected') return;
+    negotiate(entry).catch(() => {
+      // si falla crear la oferta, el propio onconnectionstatechange reintentara
+    });
+  }, delay);
 }
 
 function createTile(cam) {
@@ -651,11 +718,21 @@ function setTileStatus(tile, text) {
 
 async function onViewerReceivesAnswer(msg) {
   const entry = viewerPeers.get(msg.from);
-  if (entry) await entry.pc.setRemoteDescription(new RTCSessionDescription(msg.answer));
+  if (!entry || !entry.pc) return;
+  // Solo aplicar la answer si estamos esperando una (evita answers tardias
+  // dirigidas a una conexion ya reemplazada durante una reconexion).
+  if (entry.pc.signalingState !== 'have-local-offer') return;
+  try {
+    await entry.pc.setRemoteDescription(new RTCSessionDescription(msg.answer));
+  } catch { /* answer obsoleta o fuera de orden: la ignora */ }
 }
 
 function stopViewerRole() {
-  for (const { pc } of viewerPeers.values()) pc.close();
+  for (const entry of viewerPeers.values()) {
+    clearTimeout(entry.graceTimer);
+    entry.lastAttempt = null;
+    if (entry.pc) { try { entry.pc.close(); } catch {} }
+  }
   viewerPeers.clear();
   for (const t of motionTimers.values()) clearTimeout(t);
   motionTimers.clear();
@@ -761,7 +838,7 @@ function onIceCandidate(msg) {
   if (role === 'camera') {
     cameraPeers.get(msg.from)?.addIceCandidate(cand).catch(() => {});
   } else if (role === 'viewer') {
-    viewerPeers.get(msg.from)?.pc.addIceCandidate(cand).catch(() => {});
+    viewerPeers.get(msg.from)?.pc?.addIceCandidate(cand).catch(() => {});
   }
 }
 
