@@ -3,7 +3,7 @@
  * Cachea el "shell" de la app para que la PWA sea instalable y
  * cargue rapido. El video NUNCA se cachea: siempre es en vivo.
  */
-const CACHE = 'vigilancia-local-v3';
+const CACHE = 'vigilancia-local-v4';
 const SHELL = [
   '/',
   '/index.html',

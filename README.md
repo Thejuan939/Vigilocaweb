@@ -188,6 +188,16 @@ cámara**. El resaltado visual sí sigue el movimiento en vivo.
 - Algunas redes WiFi públicas aíslan los dispositivos entre sí ("AP isolation").
   Usa tu WiFi de casa o un punto de acceso propio.
 
+**Una cámara se queda en "Reconectando…"**
+- El visor ahora **reconecta automáticamente** cuando una conexión se cae
+  (típico en hotspots de celular con señal variable): espera un momento por si
+  se recupera sola y, si no, rehace la conexión con reintentos (1s, 2s, … hasta
+  5s). El recuadro muestra "Reconectando… (intento N)" mientras lo hace y vuelve
+  solo al recuperarse.
+- Si aun así no vuelve: revisa la señal del hotspot, que el celular-cámara no
+  tenga la pantalla bloqueada/app en segundo plano, y que el servidor siga
+  encendido. Como último recurso, recarga la página del visor.
+
 **El navegador no me deja usar la cámara / me sale "sitio no seguro"**
 - Es el comportamiento normal del certificado autofirmado. Mira la sección
   **🔐 HTTPS y el aviso de seguridad** justo abajo.
