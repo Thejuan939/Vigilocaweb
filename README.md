@@ -59,6 +59,9 @@ recientes). Si puedes actualizarlo desde la tienda, probablemente funcione.
 el navegador actualizado). Déjalos con la app abierta, la pantalla encendida y,
 si es el servidor, con `termux-wake-lock` activo.
 
+> Esta tabla refleja pruebas reales y se irá ampliando a medida que se
+> confirmen más dispositivos/navegadores.
+
 ---
 
 ## 🚀 Opción A: servidor en el PC (Windows) — la más fácil
@@ -92,33 +95,89 @@ si es el servidor, con `termux-wake-lock` activo.
 
 ## 📱 Opción B: servidor en un celular con Termux — sin PC
 
-Ideal cuando no quieres depender de un computador.
+Ideal cuando no quieres depender de un computador. Es más laborioso la primera
+vez, pero luego arranca con un par de comandos.
 
-### Instalar Termux (una sola vez)
-1. Instala **Termux** desde **F-Droid**: https://f-droid.org
-   (La versión de Google Play está desactualizada; usa F-Droid.)
-2. Abre Termux y ejecuta:
-   ```bash
-   pkg update && pkg install nodejs
-   ```
-3. Copia la carpeta del proyecto al celular (por ejemplo con `termux-setup-storage`
-   y moviéndola a `~`), o clónala si la tienes en un repositorio.
+### Paso 1 — Instalar Termux (una sola vez)
+Instala **Termux desde F-Droid**, NO desde Google Play (la de Play está
+desactualizada y sus repositorios fallan):
+- F-Droid: https://f-droid.org
+- o el APK oficial: https://github.com/termux/termux-app/releases
 
-### Encender el servidor
-Dentro de Termux, en la carpeta del proyecto:
+Si antes tenías el Termux de Google Play, **desinstálalo primero** (Play y
+F-Droid lo firman distinto y chocan).
+
+### Paso 2 — Actualizar Termux y sus repositorios
+Abre Termux y ejecuta:
 ```bash
-npm install     # solo la primera vez
+pkg update && pkg upgrade
+```
+Si `pkg upgrade` pregunta por archivos de configuración, acepta la opción por
+defecto (pulsa Enter). Este paso evita errores del tipo
+`library "libcrypto.so.X" not found` que aparecen cuando los paquetes quedan
+desalineados.
+
+> Si al instalar algo sale "no se encuentran los servidores" (no es tu
+> internet, son los repositorios de Termux): ejecuta `termux-change-repo`,
+> elige un mirror y repite `pkg update`.
+
+### Paso 3 — Instalar Node.js y git
+```bash
+pkg install nodejs git
+```
+Comprueba que quedaron bien:
+```bash
+node --version
+git --version
+```
+Si `git` diera el error de `libcrypto`, reinstala y prueba de nuevo:
+```bash
+pkg reinstall openssl git
+```
+
+### Paso 4 — Descargar el proyecto
+**Opción recomendada — clonar el repositorio:**
+```bash
+git clone https://github.com/Thejuan939/Vigilocaweb.git
+cd Vigilocaweb
+```
+Más adelante, para actualizar a la última versión:
+```bash
+cd Vigilocaweb
+git pull
+```
+
+**Alternativa sin git — descargar el ZIP** (útil si `git` sigue fallando):
+```bash
+pkg install wget unzip
+wget https://github.com/Thejuan939/Vigilocaweb/archive/refs/heads/main.zip
+unzip main.zip
+cd Vigilocaweb-main
+```
+
+### Paso 5 — Instalar dependencias y arrancar
+```bash
+npm install          # solo la primera vez
+termux-wake-lock     # evita que Android suspenda el servidor con la pantalla apagada
 node server.js
 ```
-Termux mostrará la dirección (ej. `https://192.168.1.77:8443`).
-Ábrela en los demás dispositivos de la misma WiFi (acepta el aviso de
-"sitio no seguro" la primera vez; ver sección 🔐 HTTPS).
+Termux mostrará la dirección (ej. `https://192.168.1.77:8443`). Ábrela en los
+demás dispositivos de la misma WiFi y acepta el aviso de "sitio no seguro" la
+primera vez (ver sección 🔐 HTTPS).
 
-> 💡 Consejo: en Termux ejecuta `termux-wake-lock` para que el celular-servidor
-> no suspenda el proceso al apagar la pantalla.
+### Arranques siguientes (resumen)
+Una vez hecho todo lo anterior, cada vez que quieras el servidor:
+```bash
+cd Vigilocaweb        # (o Vigilocaweb-main si usaste el ZIP)
+termux-wake-lock
+node server.js
+```
 
 ### Apagar el servidor
 - **Ctrl + C** en Termux, o cierra la app.
+
+> 💡 El `home` de Termux es `~`. Trabaja ahí (donde clonaste el repo), no dentro
+> de `~/storage`, para evitar problemas de permisos.
 
 ---
 
