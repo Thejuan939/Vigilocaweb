@@ -32,6 +32,35 @@ Tú eliges, con el mismo código.
 
 ---
 
+## ✅ Compatibilidad de dispositivos
+
+La app usa **WebRTC** para el video en vivo. Lo que determina si funciona es
+**la versión del navegador**, no tanto la de Android: un navegador moderno
+instalado sobre un Android antiguo suele funcionar, mientras que un navegador
+viejo no, aunque el Android sea más nuevo.
+
+**Regla práctica:** usa un **navegador actualizado** (Chrome o Firefox
+recientes). Si puedes actualizarlo desde la tienda, probablemente funcione.
+
+| Dispositivo / navegador | ¿Funciona? | Nota |
+|---|---|---|
+| PC Windows 10 + Chrome/Edge/Firefox actual | ✅ Sí | Probado (como servidor y visor) |
+| Android 8 + Chrome actualizado | ✅ Sí | Probado |
+| Android 6 + Firefox 143 | ✅ Sí | **Probado** — lo más antiguo confirmado |
+| Android 4.4.4 + Firefox 68 | ❌ No | Sin WebRTC usable; navegador no actualizable |
+
+> 💡 El límite no es la antigüedad del teléfono, sino que **ya no puedas
+> instalar un navegador moderno** en él. En Android 4.4.4 (KitKat) el navegador
+> más alto disponible (Firefox 68) es demasiado viejo para WebRTC; por eso no
+> funciona y no es algo que se pueda arreglar por software.
+
+**Para reutilizar teléfonos viejos como cámara:** funcionan bien si admiten un
+**Chrome o Firefox reciente** (en la práctica, desde Android 6 en adelante con
+el navegador actualizado). Déjalos con la app abierta, la pantalla encendida y,
+si es el servidor, con `termux-wake-lock` activo.
+
+---
+
 ## 🚀 Opción A: servidor en el PC (Windows) — la más fácil
 
 ### Requisitos
